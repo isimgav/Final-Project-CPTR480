@@ -1,0 +1,16 @@
+# Capture: 500 mVpp. Peak now MOVES (4.0M - 8.4M) = tracking real signal.
+# A slow amplitude swell rises into the rail (clips appear at the top of the swell).
+# Diagnosed as input modulation/intermittent ground, not base amplitude.
+# Note the 0x3FFFFF floor reappears whenever the signal goes quiet.
+LEVEL,6778531,4963377,0
+LEVEL,7048079,5722861,0
+LEVEL,7256478,6149339,0
+LEVEL,7667638,6384469,4
+LEVEL,8169426,6632996,19
+LEVEL,8378360,6868172,42
+LEVEL,8387396,6830452,49
+LEVEL,8366689,2362993,4
+LEVEL,4093716,2487034,0
+LEVEL,4194303,2903192,0
+LEVEL,4194303,3666523,0
+LEVEL,4194303,3688770,0

@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Real-Time Signal Monitor — How It Works</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#131a26; --panel2:#1b2435; --ink:#e6edf6; --muted:#93a1b5;
+    --accent:#33d6c8; --accent2:#5b8cff; --warn:#ffb454; --bad:#ff5d6c; --good:#37d67a;
+    --line:#26324a; --code:#0e1420;
+    --mono:"SF Mono",ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6}
+  a{color:var(--accent)}
+  header{padding:64px 24px 40px;text-align:center;background:
+    radial-gradient(1200px 400px at 50% -10%, rgba(51,214,200,.15), transparent 60%),
+    radial-gradient(900px 500px at 80% 0%, rgba(91,140,255,.12), transparent 55%);
+    border-bottom:1px solid var(--line)}
+  header h1{font-size:clamp(28px,5vw,46px);margin:0 0 8px;letter-spacing:-.5px}
+  header p{color:var(--muted);max-width:680px;margin:8px auto 0;font-size:18px}
+  .chips{margin-top:22px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .chip{background:var(--panel2);border:1px solid var(--line);color:var(--muted);
+    padding:6px 12px;border-radius:999px;font-size:13px;font-family:var(--mono)}
+  nav{position:sticky;top:0;z-index:30;background:rgba(11,15,23,.86);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:10px 16px;justify-content:center}
+  nav a{color:var(--muted);text-decoration:none;font-size:14px;padding:6px 12px;border-radius:8px;white-space:nowrap}
+  nav a:hover{color:var(--ink);background:var(--panel2)}
+  main{max-width:980px;margin:0 auto;padding:24px 20px 80px}
+  section{margin:48px 0;scroll-margin-top:64px}
+  h2{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  h2 .num{color:var(--accent);font-family:var(--mono);font-size:18px;margin-right:10px}
+  .lead{color:var(--muted);margin:0 0 20px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .grid{display:grid;gap:14px}
+  @media(min-width:720px){.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}}
+  code,kbd{font-family:var(--mono);font-size:.92em}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;font-family:var(--mono);font-size:13px;line-height:1.5}
+  pre .c{color:#5f708c?}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-family:var(--mono);font-size:13px}
+  .kv b{color:var(--accent2);font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  td.mono,th.mono{font-family:var(--mono)}
+  .tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-family:var(--mono)}
+  .t-good{background:rgba(55,214,122,.14);color:var(--good)}
+  .t-bad{background:rgba(255,93,108,.14);color:var(--bad)}
+  .t-warn{background:rgba(255,180,84,.14);color:var(--warn)}
+
+  /* pipeline */
+  .pipe{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+  .stage{flex:1;min-width:120px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;padding:14px;cursor:pointer;transition:.15s;text-align:center}
+  .stage:hover{border-color:var(--accent);transform:translateY(-2px)}
+  .stage.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .stage .ico{font-size:22px}
+  .stage .nm{font-weight:600;margin-top:6px;font-size:14px}
+  .stage .sub{color:var(--muted);font-size:11px;font-family:var(--mono);margin-top:2px}
+  .arrow{align-self:center;color:var(--muted);font-size:18px}
+  #stageDetail{margin-top:16px;border-left:3px solid var(--accent);padding:6px 0 6px 16px;display:none}
+  #stageDetail.show{display:block;animation:fade .25s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+
+  /* simulator */
+  .sim{display:grid;gap:20px}
+  @media(min-width:720px){.sim{grid-template-columns:1.1fr .9fr}}
+  .slider-row{margin:14px 0}
+  .slider-row label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-family:var(--mono)}
+  input[type=range]{width:100%;accent-color:var(--accent);margin-top:8px}
+  .readout{font-family:var(--mono);font-size:14px;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .readout .lv{font-size:16px;color:var(--accent)}
+  .leds{display:flex;gap:10px;justify-content:center;margin:14px 0}
+  .led{width:42px;height:42px;border-radius:50%;border:2px solid #000;transition:.12s;
+    box-shadow:0 0 0 1px var(--line)}
+  .oled{background:#04130f;border:2px solid #0a3;border-radius:8px;padding:14px;
+    font-family:var(--mono);color:#39ff9a;font-size:14px;line-height:1.7;text-shadow:0 0 6px rgba(57,255,154,.5)}
+  .oled .st{display:inline-block;margin-top:6px;padding:1px 8px;border-radius:4px}
+  .barwrap{height:14px;background:var(--code);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:6px}
+  .bar{height:100%;width:0;transition:.12s}
+  .threshline{position:relative}
+  .note{font-size:12px;color:var(--muted);margin-top:8px}
+
+  /* timeline */
+  .tl{position:relative;margin-left:8px;padding-left:24px;border-left:2px solid var(--line)}
+  .tl .item{position:relative;margin-bottom:14px}
+  .tl .dot{position:absolute;left:-31px;top:4px;width:14px;height:14px;border-radius:50%;background:var(--accent);border:3px solid var(--bg)}
+  .tl .head{cursor:pointer;display:flex;gap:10px;align-items:center;font-weight:600}
+  .tl .head:hover{color:var(--accent)}
+  .tl .body{display:none;color:var(--muted);font-size:14px;margin-top:6px;padding:10px 12px;background:var(--panel2);border-radius:10px;border:1px solid var(--line)}
+  .tl .item.open .body{display:block}
+  .tl .item.open .dot{background:var(--good)}
+  .caret{margin-left:auto;color:var(--muted);transition:.2s}
+  .tl .item.open .caret{transform:rotate(90deg)}
+  footer{border-top:1px solid var(--line);padding:30px 20px;text-align:center;color:var(--muted);font-size:13px}
+  .pill{font-family:var(--mono);font-size:12px;background:var(--panel2);border:1px solid var(--line);padding:2px 8px;border-radius:6px}
+  .hl{color:var(--accent)} .hl2{color:var(--accent2)} .hlb{color:var(--bad)} .hlw{color:var(--warn)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Real-Time Signal Monitor</h1>
+  <p>An interactive walkthrough of the CPTR480 final project — how audio gets from a jack,
+     through a PCM1808 ADC, into a Raspberry&nbsp;Pi&nbsp;Pico, and out as live peak / RMS / clip readings.</p>
+  <div class="chips">
+    <span class="chip">RP2040 · dual-core</span>
+    <span class="chip">PCM1808 · I2S master</span>
+    <span class="chip">PIO + DMA ping-pong</span>
+    <span class="chip">SSD1306 OLED</span>
+    <span class="chip">WS2812 ×4</span>
+  </div>
+</header>
+
+<nav>
+  <a href="#overview">Overview</a>
+  <a href="#pipeline">Pipeline</a>
+  <a href="#hardware">Hardware</a>
+  <a href="#firmware">Firmware</a>
+  <a href="#i2s">I2S / PIO</a>
+  <a href="#sim">Live Simulator</a>
+  <a href="#debug">Debug Story</a>
+  <a href="#schematic">Schematic</a>
+  <a href="#scripts">Scripts</a>
+</nav>
+
+<main>
+
+<!-- OVERVIEW -->
+<section id="overview">
+  <h2><span class="num">01</span>What it does</h2>
+  <p class="lead">Audio enters the ADC IN jack, gets digitized to 24-bit samples at 96&nbsp;kHz,
+     and is analyzed in real time. The board reports the signal level three ways at once.</p>
+  <div class="grid g3">
+    <div class="panel"><b class="hl">📟 USB Serial</b><p class="note">Streams <code>LEVEL,&lt;peak&gt;,&lt;rms&gt;,&lt;clips&gt;</code> lines every 500&nbsp;ms (configurable).</p></div>
+    <div class="panel"><b class="hl">🖥️ OLED</b><p class="note">Live <code>PEAK:</code> / <code>RMS:</code> readout with an <code>OK</code> / <code>CLIP</code> status line.</p></div>
+    <div class="panel"><b class="hl">💡 WS2812 LEDs</b><p class="note">Four LEDs glow cyan scaled by level, and flip to solid red on clipping.</p></div>
+  </div>
+</section>
+
+<!-- PIPELINE -->
+<section id="pipeline">
+  <h2><span class="num">02</span>The signal pipeline</h2>
+  <p class="lead">Click any stage to see what happens there. Data flows left → right.</p>
+  <div class="panel">
+    <div class="pipe" id="pipe">
+      <div class="stage" data-k="clk"><div class="ico">⏱️</div><div class="nm">Clock</div><div class="sub">24.576 MHz</div></div>
+      <div class="arrow">→</div>
+      <div class="stage" data-k="adc"><div class="ico">🎚️</div><div class="nm">PCM1808</div><div class="sub">ADC · master</div></div>
+      <div class="arrow">→</div>
+      <div class="stage" data-k="pio"><div class="ico">🧩</div><div class="nm">PIO I2S</div><div class="sub">GPIO 14/15/16</div></div>
+      <div class="arrow">→</div>
+      <div class="stage" data-k="dma"><div class="ico">🔁</div><div class="nm">DMA</div><div class="sub">ping-pong</div></div>
+      <div class="arrow">→</div>
+      <div class="stage" data-k="c1"><div class="ico">🧮</div><div class="nm">Core 1</div><div class="sub">peak/RMS</div></div>
+      <div class="arrow">→</div>
+      <div class="stage" data-k="c0"><div class="ico">📤</div><div class="nm">Core 0</div><div class="sub">report</div></div>
+    </div>
+    <div id="stageDetail"></div>
+  </div>
+</section>
+
+<!-- HARDWARE -->
+<section id="hardware">
+  <h2><span class="num">03</span>Hardware &amp; pin map</h2>
+  <p class="lead">All connections are on the WWU 2026 SDR board. The Pico reads the I2S signals as
+     <b>inputs</b> because the PCM1808 is the I2S <i>master</i>.</p>
+  <div class="panel">
+    <table>
+      <thead><tr><th>GPIO</th><th>Signal</th><th>Dir (Pico)</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">14</td><td>I2S DATA (DOUT)</td><td><span class="tag t-good">in</span></td><td>serial audio data</td></tr>
+        <tr><td class="mono">15</td><td>I2S BCK</td><td><span class="tag t-good">in</span></td><td>bit clock = SCKI/4 = 6.144 MHz</td></tr>
+        <tr><td class="mono">16</td><td>I2S LRCK / WS</td><td><span class="tag t-good">in</span></td><td>word clock, 96 kHz</td></tr>
+        <tr><td class="mono">10</td><td>FMT</td><td><span class="tag t-warn">out</span></td><td>driven 0 → standard I2S</td></tr>
+        <tr><td class="mono">11</td><td>MD1</td><td><span class="tag t-warn">out</span></td><td>left default LOW</td></tr>
+        <tr><td class="mono">12 / 13</td><td>I2C SDA / SCL</td><td><span class="tag t-warn">io</span></td><td>OLED + Si5351a (0x3C / 0x60)</td></tr>
+        <tr><td class="mono">22</td><td>WS2812 data</td><td><span class="tag t-warn">out</span></td><td>4 addressable LEDs</td></tr>
+      </tbody>
+    </table>
+    <p class="note">⚠️ The step-by-step guide lists GPIO 7 for LRCK, but the firmware and board use
+       <b class="hl">GPIO 16</b>. <span class="pill">MD0 = pin 10 → tied to +3.3V</span>
+       <span class="pill">MD1 → /MD1 net</span> together set <b>Master 256fs / 96 kHz</b>.</p>
+  </div>
+</section>
+
+<!-- FIRMWARE -->
+<section id="firmware">
+  <h2><span class="num">04</span>How the firmware works</h2>
+  <p class="lead">The RP2040's two cores split the work so audio capture never stalls on USB or I2C.</p>
+  <div class="grid g2">
+    <div class="panel">
+      <b class="hl2">Core 1 — capture &amp; crunch</b>
+      <p class="note">Owns both DMA interrupts. Every ~2&nbsp;ms a buffer fills; DMA1 copies it to a
+        scratch buffer, then the ISR scans all 192 words for peak, RMS, and clip count, and pushes
+        the result to Core 0 over the inter-core FIFO.</p>
+    </div>
+    <div class="panel">
+      <b class="hl2">Core 0 — report &amp; control</b>
+      <p class="note">Reads results from the FIFO, updates the LEDs every buffer, the OLED at ~10&nbsp;Hz,
+        and prints <code>LEVEL</code> lines at the chosen interval. Also parses incoming
+        <code>THRESH</code> / <code>INTERVAL</code> commands.</p>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <b>The analysis loop (the heart of it)</b>
+    <pre>for (int i = 0; i &lt; WORDS_PER_BUF; i++) {        <span style="color:#5f7891">// L and R interleaved — BOTH scanned</span>
+    int32_t  s     = (int32_t)scratch_buf[i] &gt;&gt; 8; <span style="color:#5f7891">// 24-bit sample in bits[31:8], sign-extended</span>
+    uint32_t abs_s = s &lt; 0 ? -s : s;
+    if (abs_s &gt; peak)    peak = abs_s;             <span style="color:#5f7891">// peak = MAX over both channels</span>
+    if (abs_s &gt;= thresh) clips++;                  <span style="color:#5f7891">// clip count</span>
+    sum_sq += (uint64_t)abs_s * abs_s;             <span style="color:#5f7891">// for RMS</span>
+}
+result.rms = (uint32_t)sqrtf((float)(sum_sq / WORDS_PER_BUF));</pre>
+    <p class="note">💡 Because this scans <b class="hl">both</b> channels and keeps the max, an
+       <b class="hlb">undriven channel that floats and rails on noise will pin the peak</b> —
+       the single most important bug we hit (see the Debug Story).</p>
+  </div>
+</section>
+
+<!-- I2S -->
+<section id="i2s">
+  <h2><span class="num">05</span>I2S capture in PIO</h2>
+  <p class="lead">A tiny PIO state machine shifts in audio bit-by-bit, synchronous to the PCM1808's
+     bit clock. The Pico is the I2S <i>slave</i>.</p>
+  <div class="panel">
+    <pre>.wrap_target
+    wait 0 gpio 16     <span style="color:#5f7891">; LRCK LOW  = start of LEFT frame</span>
+    set  x, 31
+left_loop:
+    wait 0 pin 1       <span style="color:#5f7891">; BCK falling edge</span>
+    wait 1 pin 1       <span style="color:#5f7891">; BCK rising  edge — DATA stable</span>
+    in   pins, 1       <span style="color:#5f7891">; shift one DATA bit into ISR</span>
+    jmp  x-- left_loop  <span style="color:#5f7891">; 32 bits total</span>
+    push noblock       <span style="color:#5f7891">; LEFT sample → RX FIFO</span>
+    wait 1 gpio 16     <span style="color:#5f7891">; LRCK HIGH = RIGHT frame</span>
+    ...                <span style="color:#5f7891">; (same 32-bit loop for right)</span>
+.wrap</pre>
+    <div class="kv">
+      <b>Word layout</b><span>bits[31:8] = 24-bit audio · bits[7:0] = 0 padding</span>
+      <b>Shift dir</b><span>LEFT — MSB arrives first</span>
+      <b>Sync</b><span>a one-time <code>wait 1 gpio 16</code> aligns to a frame boundary at startup</span>
+    </div>
+    <p class="note">This 24-valid-bits + 8-padding framing, plus the per-frame resync, is what produces the
+       harmless <span class="pill">0x3FFFFF</span> noise-floor artifact on the peak reading.</p>
+  </div>
+</section>
+
+<!-- SIMULATOR -->
+<section id="sim">
+  <h2><span class="num">06</span>Live simulator</h2>
+  <p class="lead">Drag the input level. Everything below uses the firmware's <i>real</i> constants —
+     <code>FULL_SCALE = 8,388,607</code>, <code>clip_threshold = 7,549,741</code>, and the exact
+     cyan/red LED math from <code>ws2812_update_peak()</code>.</p>
+  <div class="panel sim">
+    <div>
+      <div class="slider-row">
+        <label><span>Input drive</span><span id="driveLbl">55%</span></label>
+        <input type="range" id="drive" min="0" max="130" value="55">
+        <div class="note">Past 100% the analog signal rails — watch peak pin at full scale and clips appear.</div>
+      </div>
+      <div class="slider-row">
+        <label><span>Clip threshold (THRESH)</span><span id="thrLbl">7,549,741</span></label>
+        <input type="range" id="thr" min="2000000" max="8388607" value="7549741">
+      </div>
+      <div class="readout">
+        <div class="lv" id="levelLine">LEVEL,4612331,3261...</div>
+        <div class="barwrap"><div class="bar" id="peakBar"></div></div>
+        <div class="note" id="ratioNote"></div>
+      </div>
+    </div>
+    <div>
+      <div style="text-align:center;color:var(--muted);font-size:12px;font-family:var(--mono)">WS2812 ×4</div>
+      <div class="leds" id="leds"></div>
+      <div class="oled" id="oled">
+        Signal Monitor<br><br>
+        PEAK:<span id="oPeak">0</span><br>
+        RMS: <span id="oRms">0</span><br>
+        <span class="st" id="oStatus">OK</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DEBUG STORY -->
+<section id="debug">
+  <h2><span class="num">07</span>The debugging story</h2>
+  <p class="lead">Bring-up wasn't plug-and-play. Click each step to expand the root cause and fix.</p>
+  <div class="panel">
+    <div class="tl" id="tl">
+      <div class="item"><div class="dot"></div>
+        <div class="head">① “waiting for audio…” forever <span class="caret">▸</span></div>
+        <div class="body"><b>Cause:</b> the 24.576 MHz SCKI clock never reached the PCM1808 —
+          <span class="pill">JP5</span>, an open-by-default solder jumper gating the CMOS oscillator, was open.
+          <br><b>Fix:</b> bridged JP5 with solder. ADC immediately started clocking (BCK = 6.144 MHz confirmed on a logic analyzer).</div>
+      </div>
+      <div class="item"><div class="dot"></div>
+        <div class="head">② <code>screen</code> wouldn’t open <span class="caret">▸</span></div>
+        <div class="body"><b>Cause:</b> macOS <code>screen</code> failed with <code>$TERM too long</code>.
+          <br><b>Fix:</b> wrote <code>read_serial.py</code> (pyserial). Later changed <code>timeout=1 → None</code> so the startup banner stopped getting truncated.</div>
+      </div>
+      <div class="item"><div class="dot"></div>
+        <div class="head">③ Peak railed, no response to amplitude <span class="caret">▸</span></div>
+        <div class="body"><b>Cause:</b> only <i>one</i> input channel was driven. The firmware scans
+          <b>both</b> L and R and keeps the max, so the <b class="hlb">floating channel railed on noise</b>
+          and pinned the peak — halving the generator did nothing.
+          <br><b>Fix:</b> drive <b>both</b> Tip and Ring with the signal, ground to Sleeve. This was the key insight.</div>
+      </div>
+      <div class="item"><div class="dot"></div>
+        <div class="head">④ Peak frozen at exactly 4,194,303 <span class="caret">▸</span></div>
+        <div class="body"><b>Cause:</b> <code>0x3FFFFF</code> = half scale — an I2S word-boundary artifact sets a
+          noise floor on the peak. <br><b>Status:</b> cosmetic, documented, not fixed (would be a PIO/LRCK-offset tweak).</div>
+      </div>
+      <div class="item"><div class="dot"></div>
+        <div class="head">⑤ Slow swell into the rail <span class="caret">▸</span></div>
+        <div class="body"><b>Cause:</b> the input amplitude drifted up and down (generator modulation mode and/or an intermittent ground),
+          occasionally grazing the clip threshold. <br><b>Fix:</b> disabled AM/sweep, reseated the ground, dropped to ~400–500 mVpp →
+          flat, stable, <span class="tag t-good">clips = 0</span>.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCHEMATIC -->
+<section id="schematic">
+  <h2><span class="num">08</span>Schematic findings <span class="pill">via kicad-happy</span></h2>
+  <div class="grid g2">
+    <div class="panel">
+      <b class="hl">Analog input front-end</b>
+      <pre>J1 Tip  → C4(1µF) → R3(430Ω) → VINR
+J1 Ring → C3(1µF) → R2(430Ω) → VINL
+J1 Sleeve → GND
+C6/C7 (2.2nF) → anti-alias to GND</pre>
+      <p class="note">The 1 µF series caps <b>AC-couple</b> the input → generator DC offset is blocked,
+        so offset must stay at <b>0 V</b>.</p>
+    </div>
+    <div class="panel">
+      <b class="hl">Mode &amp; clock</b>
+      <div class="kv">
+        <b>MD0 (pin 10)</b><span>tied to +3.3V (HIGH)</span>
+        <b>MD1 (pin 11)</b><span>/MD1 net (left LOW)</span>
+        <b>Result</b><span>Master 256fs / 96 kHz</span>
+        <b>JP5</b><span class="t-warn">open by default → bridged</span>
+        <b>Label bug</b><span><code>SKCI</code> vs <code>SCKI</code> typo</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCRIPTS -->
+<section id="scripts">
+  <h2><span class="num">09</span>Helper scripts</h2>
+  <div class="grid g2">
+    <div class="panel">
+      <b class="hl">read_serial.py</b>
+      <p class="note">Read-only monitor that replaces <code>screen</code>. Uses <code>timeout=None</code>
+        so the startup banner prints intact. Auto-found the right port among 4 enumerated ones.</p>
+    </div>
+    <div class="panel">
+      <b class="hl">serial_console.py</b>
+      <p class="note">Two-way console: streams <code>LEVEL</code> lines on a background thread and lets you
+        type <code>THRESH</code> / <code>INTERVAL</code> commands. Auto-selects the first
+        <code>/dev/tty.usbmodem*</code> port.</p>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <b>CDC commands</b>
+    <table>
+      <thead><tr><th>Command</th><th>Reply</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">THRESH,5000000</td><td class="mono">OK THRESH=5000000</td><td>lower clip threshold (forces red LEDs / CLIP)</td></tr>
+        <tr><td class="mono">INTERVAL,1000</td><td class="mono">OK INTERVAL=1000</td><td>print LEVEL every 1000 ms</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  CPTR480 Final Project · Real-Time Signal Monitor · interactive documentation<br>
+  Built from the project source in <span class="pill">final_project 2/</span> — see <a href="README.md">README.md</a> for the full writeup.
+</footer>
+
+<script>
+/* ---------- pipeline detail ---------- */
+const details = {
+  clk:["⏱️ Clock source","A 24.576 MHz oscillator (CMOS X1, gated by JP5) feeds the PCM1808 SCKI pin. From it the ADC derives BCK = SCKI/4 = 6.144 MHz and LRCK = 96 kHz."],
+  adc:["🎚️ PCM1808 ADC","24-bit stereo ADC running as the I2S <b>master</b> (MD0 tied HIGH → 256fs). It generates BCK + LRCK and streams DATA. Input is AC-coupled through 1µF caps."],
+  pio:["🧩 PIO I2S receiver","A PIO state machine on PIO0 shifts DATA in bit-by-bit, synchronous to BCK, framed by LRCK. Each frame = 24 audio bits + 8 zero pad, packed into a 32-bit word."],
+  dma:["🔁 DMA ping-pong","DMA0 fills buf_a / buf_b alternately from the PIO FIFO (chained A→B→A, never stops). When one completes, DMA1 copies it to a scratch buffer for safe analysis."],
+  c1:["🧮 Core 1 analysis","On each completed buffer, Core 1's ISR scans all 192 words for peak (max abs), RMS (√mean-square), and clip count, then pushes the result over the inter-core FIFO."],
+  c0:["📤 Core 0 reporting","Core 0 drives the LEDs (every buffer), the OLED (~10 Hz), and prints LEVEL lines. It also parses THRESH / INTERVAL commands coming in over USB."]
+};
+const pipe=document.getElementById('pipe'), det=document.getElementById('stageDetail');
+pipe.querySelectorAll('.stage').forEach(s=>s.addEventListener('click',()=>{
+  pipe.querySelectorAll('.stage').forEach(x=>x.classList.remove('active'));
+  s.classList.add('active');
+  const d=details[s.dataset.k];
+  det.innerHTML='<b>'+d[0]+'</b><br>'+d[1];
+  det.classList.add('show');
+}));
+
+/* ---------- timeline ---------- */
+document.querySelectorAll('#tl .item').forEach(it=>{
+  it.querySelector('.head').addEventListener('click',()=>it.classList.toggle('open'));
+});
+
+/* ---------- simulator (uses real firmware constants) ---------- */
+const FULL=8388607, FLOOR=4194303;
+const drive=document.getElementById('drive'), thr=document.getElementById('thr');
+const fmt=n=>n.toLocaleString('en-US');
+const ledWrap=document.getElementById('leds');
+for(let i=0;i<4;i++){const e=document.createElement('div');e.className='led';ledWrap.appendChild(e);}
+const leds=[...ledWrap.children];
+
+function sim(){
+  const d=+drive.value/100;            // 0..1.3 input drive
+  const thresh=+thr.value;
+  // true sine peak from drive; rails at FULL above 100%
+  let truePeak=Math.min(FULL, Math.round(d*FULL));
+  // model the 0x3FFFFF noise floor: peak never reads below the artifact
+  let peak=Math.max(truePeak, FLOOR>truePeak && d<0.55 ? FLOOR : truePeak);
+  if(d<0.50) peak=FLOOR;               // quiet → pinned at artifact floor
+  // rms ≈ 0.707*peak for a clean sine; flat-tops push it higher when railing
+  let ratio = d>=1 ? 0.80+Math.min(0.15,(d-1)*0.5) : 0.707;
+  let rms=Math.round(Math.min(peak,truePeak)*ratio);
+  if(d<0.50) rms=Math.round(FLOOR*0.78);
+  // clips: count rises once truePeak crosses threshold
+  let clips=0;
+  if(truePeak>=thresh){ clips=Math.round((truePeak-thresh)/(FULL-thresh)*120)+ (d>=1?20:1); }
+
+  document.getElementById('driveLbl').textContent=Math.round(d*100)+'%';
+  document.getElementById('thrLbl').textContent=fmt(thresh);
+  document.getElementById('levelLine').textContent=`LEVEL,${peak},${rms},${clips}`;
+  document.getElementById('ratioNote').textContent=
+    `peak ${fmt(peak)} · RMS/peak ${(rms/peak).toFixed(3)} (sine ≈ 0.707) · `+
+    (clips? `⚠ clipping (${clips})` : '✓ clean');
+
+  // peak bar
+  const bar=document.getElementById('peakBar');
+  const pct=Math.min(100, peak/FULL*100);
+  bar.style.width=pct+'%';
+  const clip = truePeak>=thresh;
+  bar.style.background = clip ? 'var(--bad)' : 'linear-gradient(90deg,var(--accent),var(--accent2))';
+
+  // LEDs — exact firmware math
+  let col;
+  if(peak>=thresh){ col='rgb(255,0,0)'; }
+  else { const b=Math.floor(peak*255/thresh); col=`rgb(0,${b},${b})`; }
+  leds.forEach(l=>{l.style.background=col; l.style.boxShadow=`0 0 14px ${col}, 0 0 0 1px var(--line)`;});
+
+  // OLED
+  document.getElementById('oPeak').textContent=String(peak).padStart(7,' ');
+  document.getElementById('oRms').textContent=String(rms).padStart(7,' ');
+  const st=document.getElementById('oStatus');
+  if(peak>=thresh){st.textContent='CLIP';st.style.background='rgba(255,80,80,.25)';st.style.color='#ff8a8a';}
+  else{st.textContent='OK';st.style.background='rgba(57,255,154,.18)';st.style.color='#39ff9a';}
+}
+drive.addEventListener('input',sim); thr.addEventListener('input',sim); sim();
+</script>
+</body>
+</html>

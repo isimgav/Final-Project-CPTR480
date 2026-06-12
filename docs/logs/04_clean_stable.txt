@@ -1,0 +1,24 @@
+# Capture: after killing the modulation/reseating ground.
+# First ~15 windows are FLAT and STABLE: peak ~5.3-5.9M, rms ~4.6M, clips 0.
+# This is the demo-quality signal. (A residual swell still creeps up at the very
+# end and grazes the rail -- drop amplitude slightly for an unattended capture.)
+LEVEL,5507473,4718324,0
+LEVEL,5529512,4646823,0
+LEVEL,5367852,4567810,0
+LEVEL,5518756,4600974,0
+LEVEL,5710758,4636210,0
+LEVEL,5935117,4659389,0
+LEVEL,5409258,4624132,0
+LEVEL,5342194,4612291,0
+LEVEL,5498173,4604759,0
+LEVEL,5634666,4618102,0
+LEVEL,5509141,4581918,0
+LEVEL,5368314,4602206,0
+LEVEL,5357559,4557622,0
+LEVEL,5653224,4584133,0
+LEVEL,5777650,4589204,0
+# --- residual swell begins here, climbs toward the rail ---
+LEVEL,6645742,4769584,0
+LEVEL,7150216,5483499,0
+LEVEL,7615732,6413165,3
+LEVEL,8270809,6757800,31

@@ -1,0 +1,12 @@
+# Capture: initial bring-up, generator at 2 Vpp single channel
+# Symptom: peak pinned at full scale (~8,388,000), 38-69 clips per window.
+# Cause: input overdriven AND only one channel driven (other channel floating).
+LEVEL,8388028,5436735,59
+LEVEL,8386638,5225402,53
+LEVEL,8384979,4928464,41
+LEVEL,8386900,5101058,45
+LEVEL,8384271,4720337,38
+LEVEL,8385165,4918442,43
+LEVEL,8386940,5225795,52
+LEVEL,8384616,5174023,49
+LEVEL,8387385,4910967,41

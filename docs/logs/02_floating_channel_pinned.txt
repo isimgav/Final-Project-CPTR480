@@ -1,0 +1,12 @@
+# Capture: after driving BOTH channels (tip + ring tied), generator lowered.
+# Result: clips = 0, but peak frozen at exactly 4,194,303 = 0x3FFFFF (half scale).
+# Note: the rock-steady 0x3FFFFF value is the I2S word-boundary artifact,
+#       which sets a noise floor on the peak reading.
+LEVEL,4194303,3664648,0
+LEVEL,4194303,3685762,0
+LEVEL,4194303,3725820,0
+LEVEL,4194303,3744413,0
+LEVEL,4194303,3716545,0
+LEVEL,4194303,3691288,0
+LEVEL,4194303,3663043,0
+LEVEL,4194303,3629943,0

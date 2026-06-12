@@ -1,0 +1,50 @@
+; i2s_rx.pio — PIO I2S receive slave for RP2040 / PCM1808
+;
+; The PCM1808 is the I2S master: it drives BCK (bit clock) and LRCK (word clock).
+; The RP2040 PIO is the slave receiver and must be clock-synchronous to BCK.
+;
+; Pin mapping (configured in C before loading):
+;   IN base   = I2S_DATA_PIN  (GPIO 14) — serial audio data from PCM1808 DOUT
+;   IN base+1 = I2S_BCK_PIN   (GPIO 15) — bit clock from PCM1808 (must be DATA+1)
+;   GPIO  7   = I2S_LRCK_PIN            — word clock from PCM1808 (addressed absolutely)
+;
+; I2S timing (PCM1808 standard I2S mode):
+;   LRCK LOW  = left channel frame
+;   LRCK HIGH = right channel frame
+;   DATA changes on BCK falling edge; stable on BCK rising edge
+;   MSB transmitted first; 24 valid bits followed by 8 zero-padding bits per frame
+;
+; ISR shift direction: LEFT (configured in C with shift_direction=false)
+;   Each 'in pins, 1' shifts existing ISR left and inserts new bit at bit 0.
+;   After 32 shifts: bit[31] = MSB (first bit received), bit[0] = LSB (last received).
+;   Result layout: bits[31:8] = 24-bit audio sample, bits[7:0] = 0x00
+;
+; The first instruction runs once at startup to align to a frame boundary,
+; then .wrap_target ensures all subsequent iterations begin at a known LRCK phase.
+
+.program i2s_rx
+
+    wait 1 gpio 16       ; startup sync: ensure LRCK is HIGH before entering main loop
+                        ; (.wrap jumps back to .wrap_target, so this only runs once)
+
+.wrap_target
+    ; --- Left channel (LRCK LOW) ---
+    wait 0 gpio 16       ; stall until LRCK goes LOW — start of left channel frame
+    set x, 31           ; load bit counter: 32 bits total (loop runs for x = 31..0)
+left_loop:
+    wait 0 pin 1        ; wait for BCK to fall (PCM1808 changes DATA on BCK falling edge)
+    wait 1 pin 1        ; wait for BCK to rise  (DATA is stable on BCK rising edge)
+    in pins, 1          ; sample DATA pin into ISR bit 0; existing bits shift left
+    jmp x-- left_loop   ; decrement counter; branch taken while x > 0 (32 iterations total)
+    push noblock        ; push 32-bit left sample to RX FIFO; silently drop if FIFO full
+
+    ; --- Right channel (LRCK HIGH) ---
+    wait 1 gpio 16       ; stall until LRCK goes HIGH — start of right channel frame
+    set x, 31           ; reload bit counter
+right_loop:
+    wait 0 pin 1        ; wait for BCK falling edge
+    wait 1 pin 1        ; wait for BCK rising edge
+    in pins, 1          ; sample DATA into ISR
+    jmp x-- right_loop  ; loop 32 times
+    push noblock        ; push 32-bit right sample to RX FIFO
+.wrap                   ; jump back to .wrap_target (wait 0 gpio 16 for next left frame)
