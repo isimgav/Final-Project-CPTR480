@@ -175,7 +175,7 @@
         <tr><td class="mono">15</td><td>I2S BCK</td><td><span class="tag t-good">in</span></td><td>bit clock = SCKI/4 = 6.144 MHz</td></tr>
         <tr><td class="mono">16</td><td>I2S LRCK / WS</td><td><span class="tag t-good">in</span></td><td>word clock, 96 kHz</td></tr>
         <tr><td class="mono">10</td><td>FMT</td><td><span class="tag t-warn">out</span></td><td>driven 0 → standard I2S</td></tr>
-        <tr><td class="mono">11</td><td>MD1</td><td><span class="tag t-warn">out</span></td><td>left default LOW</td></tr>
+        <tr><td class="mono">11</td><td>MD1</td><td><span class="tag t-warn">out</span></td><td>driven HIGH</td></tr>
         <tr><td class="mono">12 / 13</td><td>I2C SDA / SCL</td><td><span class="tag t-warn">io</span></td><td>OLED + Si5351a (0x3C / 0x60)</td></tr>
         <tr><td class="mono">22</td><td>WS2812 data</td><td><span class="tag t-warn">out</span></td><td>4 addressable LEDs</td></tr>
       </tbody>
@@ -193,7 +193,7 @@
   <div class="grid g2">
     <div class="panel">
       <b class="hl2">Core 1 — capture &amp; crunch</b>
-      <p class="note">Owns both DMA interrupts. Every ~2&nbsp;ms a buffer fills; DMA1 copies it to a
+      <p class="note">Owns both DMA interrupts. Every ~1&nbsp;ms a buffer fills; DMA1 copies it to a
         scratch buffer, then the ISR scans all 192 words for peak, RMS, and clip count, and pushes
         the result to Core 0 over the inter-core FIFO.</p>
     </div>
@@ -341,7 +341,7 @@ C6/C7 (2.2nF) → anti-alias to GND</pre>
       <b class="hl">Mode &amp; clock</b>
       <div class="kv">
         <b>MD0 (pin 10)</b><span>tied to +3.3V (HIGH)</span>
-        <b>MD1 (pin 11)</b><span>/MD1 net (left LOW)</span>
+        <b>MD1 (pin 11)</b><span>/MD1 net (driven HIGH)</span>
         <b>Result</b><span>Master 256fs / 96 kHz</span>
         <b>JP5</b><span class="t-warn">open by default → bridged</span>
         <b>Label bug</b><span><code>SKCI</code> vs <code>SCKI</code> typo</span>
@@ -382,7 +382,7 @@ C6/C7 (2.2nF) → anti-alias to GND</pre>
 
 <footer>
   CPTR480 Final Project · Real-Time Signal Monitor · interactive documentation<br>
-  Built from the project source in <span class="pill">final_project 2/</span> — see <a href="README.md">README.md</a> for the full writeup.
+  See <a href="README.md">README.md</a> for the full writeup.
 </footer>
 
 <script>

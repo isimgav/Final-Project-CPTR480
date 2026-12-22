@@ -1,7 +1,6 @@
-# Python helper scripts — change history
+# Python helper scripts
 
-These scripts were written/modified during bring-up. Originals live in `~/Downloads/`;
-copies here keep the documentation package self-contained.
+We wrote these while getting the board running. Both need `pyserial` (`pip3 install pyserial`).
 
 ---
 
@@ -29,7 +28,7 @@ python3 read_serial.py
 
 ## `serial_console.py` — two-way serial console
 
-**Why it exists:** `read_serial.py` only reads. Step 8 requires *sending* CDC commands
+**Why it exists:** `read_serial.py` only reads. We also needed to *send* commands
 (`THRESH`, `INTERVAL`) and seeing the board's replies, so this script adds input.
 
 **Design:**

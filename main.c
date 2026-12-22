@@ -44,7 +44,7 @@ static PIO  ws_pio;
 static uint ws_sm;
 
 /* ---------- Audio buffers ---------- */
-/* 96 stereo pairs per half-buffer = 2 ms at 48 kHz.
+/* 96 stereo pairs per half-buffer = 1 ms at 96 kHz.
    Each buffer holds WORDS_PER_BUF uint32_t words interleaved L/R/L/R/...  */
 #define SAMPLES_PER_HALF   96
 #define WORDS_PER_BUF      (SAMPLES_PER_HALF * 2)   /* 192 x 4 bytes = 768 bytes */
@@ -68,7 +68,7 @@ typedef struct {
 } signal_level_t;
 
 /* Single static result; Core 1 fills it and pushes its address to Core 0.
-   Core 0 must read the fields before the next buffer completes (~2 ms). */
+   Core 0 must read the fields before the next buffer completes (~1 ms). */
 static signal_level_t result;
 
 /* ============================================================
@@ -184,7 +184,7 @@ static void dma1_irq_handler(void) {
 
 /* ============================================================
    DMA0 ISR (DMA_IRQ_0) — runs on Core 1
-   Fires ~500 times/sec (once per 2 ms half-buffer fill).
+   Fires ~1000 times/sec (once per 1 ms half-buffer fill).
    Re-arms the completed DMA0 channel, then kicks off DMA1 to
    copy the completed buffer into scratch_buf.
    ============================================================ */

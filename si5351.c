@@ -140,7 +140,7 @@ uint32_t si5351_set_freq_integer(i2c_inst_t *i2c, uint32_t freq_hz) {
 }
 
 // Set CLK2 to freq_hz using PLLB so it is independent of CLK0/CLK1 (PLLA).
-// Intended for PCM1808 SCKI: call with 18432000 for 384fs @ 48 kHz (MD0 tied LOW on this board).
+// Intended for PCM1808 SCKI: call with 24576000 for 256fs @ 96 kHz (MD0 and MD1 both HIGH on this board).
 uint32_t si5351_set_clk2_hz(i2c_inst_t *i2c, uint32_t freq_hz) {
     const uint32_t xtal = 24576000;
     int best_n = 0, best_m = 0;

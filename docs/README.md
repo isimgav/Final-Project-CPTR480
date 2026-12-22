@@ -1,5 +1,4 @@
-# Final Project — Real-Time Signal Monitor
-## Consolidated Documentation
+# Real-Time Signal Monitor: Detailed Notes
 
 **Course:** CPTR480
 **Team:** Jeffrey Piner & Gavin Isimbi
@@ -42,14 +41,8 @@ reports peak / RMS / clip levels three ways:
 
 ---
 
-## 3. Hardware verification (from the firmware startup banner)
+## 3. Hardware verification
 
-```
-Final Project — Real-Time Signal Monitor
-FMT (GPIO 10) = 0  [PCM1808 Master 256fs / 96 kHz]
-```
-
-This confirms:
 - PCM1808 running in **Master mode, 256fs, 96 kHz**
 - SCKI (24.576 MHz) is reaching the ADC
 - BCK = SCKI / 4 = **6.144 MHz** (measured on logic analyzer, matches 256fs master)
@@ -70,8 +63,8 @@ The KiCad project was reviewed with **kicad-happy** (AI design-review tool). Key
 
 ### 4.2 PCM1808 mode pins (confirmed on the PCB)
 - **MD0 (pin 10) -> tied directly to +3.3V** (HIGH)
-- **MD1 (pin 11) -> `/MD1` net**, driven by the Pico (GPIO 11)
-- With MD0 high, the device runs as I2S master; firmware reports 256fs / 96 kHz.
+- **MD1 (pin 11) -> `/MD1` net**, driven HIGH by the Pico (GPIO 11)
+- With MD0 and MD1 both high, the ADC is the I2S master at 256fs, which is 96 kHz.
 
 ### 4.3 Analog input front-end (traced from the ADC IN jack)
 ```
@@ -143,11 +136,11 @@ prints every line. Uses `timeout=None` so the startup banner is not truncated.
 
 ### `serial_console.py` — two-way console
 Streams `LEVEL` lines in a background thread **and** lets you type CDC commands. Auto-
-selects the first `/dev/tty.usbmodem*` port. Used for Step 8 (THRESH / INTERVAL).
+selects the first `/dev/tty.usbmodem*` port. Used for the `THRESH` and `INTERVAL` commands.
 
 ---
 
-## 8. CDC runtime commands (Step 8)
+## 8. CDC runtime commands
 
 Sent via `serial_console.py`:
 
@@ -161,33 +154,7 @@ Reset to defaults by resending original values or reflashing
 
 ---
 
-## 9. Status checklist (step-by-step guide)
-
-- [x] Step 1-3 — firmware built & flashed
-- [x] Step 4 — serial terminal working
-- [x] Step 5 — OLED verified (shows live PEAK / RMS)
-- [x] Step 6 — WS2812 LEDs respond (cyan/white on audio, red on clip)
-- [x] Step 7 — audio data verified (`LEVEL` lines, clips = 0 on clean signal)
-- [ ] Step 8 — CDC commands (run `serial_console.py`, capture replies)
-- [ ] Step 9 — `python3 Labs/test_lab7.py` (only Part 1 applies)
-- [ ] Step 10 — **documentation**: photos of OLED + LEDs, captured LEVEL log
-
----
-
-## 10. Remaining to-do (for the graded deliverable)
-
-1. **Photos** — add the images listed in [`screenshots/README.md`](screenshots/README.md).
-   The OLED + LED photos are the "main deliverable for the hardware portion."
-2. **CDC commands** — run `serial_console.py`, demo `THRESH` / `INTERVAL`, screenshot the replies.
-3. **Capture a clean log:**
-   ```
-   python3 ~/Downloads/read_serial.py | tee ~/Downloads/final_project_docs/logs/final_capture.txt
-   ```
-   Run ~10 s on a clips=0 signal, then Ctrl-C.
-
----
-
-## 11. Generator settings that produced a clean signal
+## 9. Generator settings that produced a clean signal
 
 - Waveform: **Sine**, 1 kHz
 - Amplitude: **~400-500 mVpp** (drop until clips = 0 with headroom)

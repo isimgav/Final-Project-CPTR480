@@ -3,7 +3,7 @@
 **Real-Time Signal Monitor — CPTR 480 Final Project**
 **Authors:** Jeffrey Piner & Gavin Isimbi
 
-This document explains the firmware implemented so far for the real-time signal monitor. It is intended as a personal reference — written so the implementation can be picked back up after time away without having to re-derive decisions from the code.
+This document explains how the firmware works, in more detail than the README. We wrote it so we could pick the code back up later without having to figure out every decision again.
 
 ---
 
@@ -23,7 +23,7 @@ This document explains the firmware implemented so far for the real-time signal 
 The firmware splits work between two cores:
 
 - **Core 1** owns the DMA pipeline. It never touches USB, I2C, or display hardware. Its only job is to capture audio, copy completed buffers, scan for the peak, and push results to Core 0.
-- **Core 0** owns all peripherals: the OLED display, WS2812 LEDs, and CDC serial (to be added). It blocks on the inter-core FIFO waiting for peak results from Core 1.
+- **Core 0** owns all peripherals: the OLED display, WS2812 LEDs, and CDC serial. It blocks on the inter-core FIFO waiting for peak results from Core 1.
 
 The two cores communicate through the RP2040's hardware inter-core FIFO. Core 1 fills a static `signal_level_t` struct (containing `peak`, `rms`, and `clips`) and pushes its address as a `uint32_t` into the FIFO. Core 0 pops the pointer, reads the three fields, and drives the outputs. This is a one-way, producer-consumer relationship with no shared state that needs a mutex.
 
@@ -52,13 +52,13 @@ The shift direction is LEFT so that the MSB (first bit received) ends up at bit 
 | 15 | I2S BCK | Input |
 | 16 | I2S LRCK | Input |
 | 10 | PCM1808 FMT | Output — driven LOW for standard I2S 24-bit format |
-| 11 | PCM1808 MD1 | Output — driven HIGH for 512fs master mode |
+| 11 | PCM1808 MD1 | Output — driven HIGH; with MD0 tied HIGH on the board this selects 256fs master mode (96 kHz) |
 
 FMT and MD1 are driven before the Si5351a clock is enabled because the PCM1808 latches these mode pins on the first SCKI edge. If they were set after the clock started, the ADC could power up in the wrong format.
 
 ### `i2s_rx_init()` — `main.c:70`
 
-Loads the PIO program, sets the IN base to GPIO 14, configures LEFT shift with autopush disabled (the PIO program pushes manually), sets the clock divider to 1.0 (full 125 MHz system clock — gives ~40 cycles per BCK half-period at 3.072 MHz BCK, plenty of margin), and enables the state machine.
+Loads the PIO program, sets the IN base to GPIO 14, configures LEFT shift with autopush disabled (the PIO program pushes manually), sets the clock divider to 1.0 (full 125 MHz system clock — gives ~10 cycles per BCK half-period at 6.144 MHz BCK, enough margin), and enables the state machine.
 
 ---
 
@@ -70,7 +70,7 @@ A single DMA channel filling one buffer would have a gap at the end of each fill
 
 ### Buffer layout — `main.c:39`
 
-Each buffer holds `WORDS_PER_BUF = 192` 32-bit words: 96 stereo pairs (left/right interleaved), covering 2 ms of audio at 48 kHz. Two buffers (`buf_a` and `buf_b`) alternate in the ping-pong cycle.
+Each buffer holds `WORDS_PER_BUF = 192` 32-bit words: 96 stereo pairs (left/right interleaved), covering 1 ms of audio at 96 kHz. Two buffers (`buf_a` and `buf_b`) alternate in the ping-pong cycle.
 
 ### `dma0_configure()` — `main.c:94`
 
@@ -84,7 +84,7 @@ Neither channel is started here. Starting happens in `core1_entry()` so that `DM
 
 ### `dma0_irq_handler()` — `main.c:184`
 
-Fires on Core 1 via `DMA_IRQ_0` approximately 500 times per second (once every 2 ms). It does three things:
+Fires on Core 1 via `DMA_IRQ_0` approximately 1000 times per second (once every 1 ms). It does three things:
 
 1. **Identifies which channel just completed** by checking the IRQ status flags for both channels.
 2. **Re-arms the completed channel** — restores its write address and transfer count so it is ready when the partner channel finishes and chains back to it. This must happen before the partner finishes, otherwise the chain will re-trigger with stale values.
@@ -229,7 +229,7 @@ The order of initialization in `main()` matters:
 - `rms` — root-mean-square of all samples in the buffer, computed as `sqrt(sum_of_squares / WORDS_PER_BUF)` using `sqrtf` from the C math library. The accumulator is `uint64_t` to avoid overflow: 192 samples × (8,388,607²) fits comfortably within 64 bits.
 - `clips` — count of samples whose absolute value meets or exceeds `clip_threshold`. This gives a per-buffer measure of how often the signal is hitting the ceiling, not just whether any single sample did.
 
-Core 1 fills a single static `signal_level_t result` struct and pushes its address (cast to `uint32_t`) into the inter-core FIFO rather than pushing the peak value directly. Core 0 casts the raw FIFO value back to a pointer and reads the three fields. The window for a race between Core 1 overwriting the struct and Core 0 reading it is essentially zero — Core 0 reads three words in nanoseconds, and Core 1 won't touch the struct again for another 2 ms.
+Core 1 fills a single static `signal_level_t result` struct and pushes its address (cast to `uint32_t`) into the inter-core FIFO rather than pushing the peak value directly. Core 0 casts the raw FIFO value back to a pointer and reads the three fields. The window for a race between Core 1 overwriting the struct and Core 0 reading it is essentially zero — Core 0 reads three words in nanoseconds, and Core 1 won't touch the struct again for another 1 ms.
 
 ### Runtime-configurable threshold and interval — `main.c:32`
 
@@ -278,6 +278,6 @@ The display now shows four lines:
 
 ---
 
-## 9. What Is Still TODO
+## 9. What We Would Add Next
 
-The stretch goals remain: a rolling RMS window across multiple buffers, `GAIN,LOW/OK/CLIP` CDC messages, and an OLED bar graph. The `signal_level_t` struct and the inter-core FIFO pointer mechanism are already set up to carry additional fields without structural changes.
+We did not get to the stretch goals: a rolling RMS window across multiple buffers, `GAIN,LOW/OK/CLIP` CDC messages, and an OLED bar graph. The `signal_level_t` struct and the inter-core FIFO pointer mechanism are already set up to carry additional fields without structural changes.
